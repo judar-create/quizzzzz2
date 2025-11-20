@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ziegenproblem & Rätsel – Interaktives Spiel</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+      padding: 40px;
+      text-align: center;
+      color: #333;
+      box-sizing: border-box;
+    }
+    h1 {
+      font-size: 2.4rem;
+      margin-bottom: 10px;
+      color: #222;
+    }
+    p {
+      font-size: 1.2rem;
+    }
+    #subtitle {
+      margin-top: 5px;
+      margin-bottom: 5px;
+    }
+    #status-bar {
+      margin-top: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .doors {
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      margin-top: 40px;
+      flex-wrap: wrap;
+    }
+    .door {
+      width: 140px;
+      height: 230px;
+      background: #8b4513;
+      border-radius: 15px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 22px;
+      color: white;
+      cursor: pointer;
+      transition: 0.3s ease;
+      box-shadow: 0 8px 15px rgba(0,0,0,0.2);
+      position: relative;
+    }
+    .door:hover {
+      transform: translateY(-8px) scale(1.05);
+      box-shadow: 0 12px 25px rgba(0,0,0,0.25);
+    }
+    #message {
+      margin-top: 30px;
+      font-size: 1.3rem;
+      font-weight: bold;
+      min-height: 40px;
+    }
+    button {
+      margin-top: 25px;
+      padding: 12px 28px;
+      font-size: 18px;
+      cursor: pointer;
+      border: none;
+      background: #007bff;
+      color: white;
+      border-radius: 10px;
+      transition: 0.2s;
+    }
+    button:hover:enabled {
+      background: #0056b3;
+      transform: scale(1.05);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+      transform: none;
+    }
+    #riddle-container {
+      margin-top: 30px;
+    }
+    .input-row {
+      margin-top: 20px;
+    }
+    input[type="text"], input[type="number"] {
+      padding: 8px 10px;
+      font-size: 1.1rem;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      min-width: 160px;
+    }
+    .answers-mc {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .answers-mc button {
+      width: 260px;
+      text-align: left;
+      justify-content: flex-start;
+    }
+    .sudoku-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 50px);
+      grid-template-rows: repeat(4, 50px);
+      gap: 4px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+    .sudoku-grid input {
+      width: 50px;
+      height: 50px;
+      text-align: center;
+      font-size: 20px;
+      border-radius: 8px;
+      border: 1px solid #999;
+    }
+    .sudoku-grid input.readonly {
+      background: #e9ecef;
+      font-weight: bold;
+    }
+    @media (max-width: 700px) {
+      body {
+        padding: 20px;
+      }
+      .door {
+        width: 120px;
+        height: 200px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>🎉 Rätselreise – Ziegenproblem & mehr 🎉</h1>
+  <p id="subtitle">Rätsel 1 von 5</p>
+  <p id="status-bar">Leben: 5 · Aktuelles Rätsel: Ziegenproblem</p>
+
+  <div id="riddle-container"></div>
+
+  <p id="message"></p>
+
+  <button id="restart-button" onclick="restartRiddle()">🔄 Aktuelles Rätsel neu starten</button>
+
+  <script>
+    const MAX_RIDDLES = 5;
+    const LIVES_PER_RIDDLE = 5;
+
+    let currentRiddle = 1;
+    let lives = LIVES_PER_RIDDLE;
+    let riddleActive = true;
+
+    // Monty-Hall-Variablen
+    let prizeDoor = null;
+    let chosenDoor = null;
+    let revealedDoor = null;
+    let montyStep = 1;
+
+    // Sudoku
+    const sudokuSolution = [
+      [1, 2, 3, 4],
+      [3, 4, 1, 2],
+      [2, 1, 4, 3],
+      [4, 3, 2, 1]
+    ];
+    const sudokuPrefilled = [
+      [1, 0, 0, 4],
+      [0, 4, 0, 0],
+      [0, 0, 4, 0],
+      [4, 0, 0, 1]
+    ];
+
+    function updateUI() {
+      const subtitle = document.getElementById('subtitle');
+      const status = document.getElementById('status-bar');
+
+      let riddleName = "";
+      if (currentRiddle === 1) riddleName = "Ziegenproblem";
+      else if (currentRiddle === 2) riddleName = "Buchstabenrätsel";
+      else if (currentRiddle === 3) riddleName = "Zahlenmuster";
+      else if (currentRiddle === 4) riddleName = "Bergfrage";
+      else if (currentRiddle === 5) riddleName = "Sudoku 4×4";
+
+      subtitle.textContent = "Rätsel " + currentRiddle + " von " + MAX_RIDDLES;
+      status.textContent = "Leben: " + lives + " · Aktuelles Rätsel: " + riddleName;
+    }
+
+    function setMessage(text) {
+      document.getElementById("message").textContent = text;
+    }
+
+    function loseLife() {
+      if (!riddleActive) return;
+      if (lives > 0) {
+        lives -= 1;
+      }
+      updateUI();
+      if (lives <= 0) {
+        riddleActive = false;
+        setMessage("Du hast alle 5 Leben in diesem Rätsel aufgebraucht. Das Rätsel ist beendet.");
+        disableAllInputs();
+      }
+    }
+
+    function disableAllInputs() {
+      const container = document.getElementById("riddle-container");
+      const buttons = container.querySelectorAll("button");
+      const inputs = container.querySelectorAll("input");
+      const doors = container.querySelectorAll(".door");
+
+      buttons.forEach(b => b.disabled = true);
+      inputs.forEach(i => i.readOnly = true);
+      doors.forEach(d => d.style.pointerEvents = "none");
+    }
+
+    function solveRiddle() {
+      if (!riddleActive) return;
+      riddleActive = false;
+      setMessage("Richtig gelöst! Weiter zum nächsten Rätsel …");
+      disableAllInputs();
+
+      setTimeout(function () {
+        if (currentRiddle < MAX_RIDDLES) {
+          currentRiddle += 1;
+          lives = LIVES_PER_RIDDLE;
+          riddleActive = true;
+          loadCurrentRiddle();
+        } else {
+          setMessage("Du hast alle Rätsel erfolgreich gelöst! 🎉");
+        }
+      }, 800);
+    }
+
+    function restartRiddle() {
+      if (lives <= 0) return;
+      if (!riddleActive) riddleActive = true;
+      loadCurrentRiddle();
+      setMessage("");
+    }
+
+    function loadCurrentRiddle() {
+      updateUI();
+      const container = document.getElementById("riddle-container");
+      container.innerHTML = "";
+
+      if (currentRiddle === 1) {
+        setupRiddle1();
+      } else if (currentRiddle === 2) {
+        setupRiddle2();
+      } else if (currentRiddle === 3) {
+        setupRiddle3();
+      } else if (currentRiddle === 4) {
+        setupRiddle4();
+      } else if (currentRiddle === 5) {
+        setupRiddle5();
+      }
+    }
+
+    // RÄTSEL 1: ZIEGENPROBLEM
+    function setupRiddle1() {
+      const container = document.getElementById("riddle-container");
+
+      const intro = document.createElement("p");
+      intro.textContent = "Wähle eine Tür – hinter einer steckt ein Auto 🚗, hinter den anderen zwei Ziegen 🐐!";
+
+      const doorsDiv = document.createElement("div");
+      doorsDiv.className = "doors";
+
+      for (let i = 0; i < 3; i++) {
+        const d = document.createElement("div");
+        d.className = "door";
+        d.textContent = "Tür " + (i + 1);
+        d.dataset.index = String(i);
+        d.addEventListener("click", function () {
+          chooseDoorMonty(i);
+        });
+        doorsDiv.appendChild(d);
+      }
+
+      container.appendChild(intro);
+      container.appendChild(doorsDiv);
+
+      prizeDoor = Math.floor(Math.random() * 3);
+      chosenDoor = null;
+      revealedDoor = null;
+      montyStep = 1;
+      setMessage("");
+    }
+
+    function chooseDoorMonty(n) {
+      if (!riddleActive) return;
+      if (currentRiddle !== 1) return;
+
+      const doors = document.querySelectorAll(".door");
+
+      if (montyStep === 1) {
+        chosenDoor = n;
+        revealGoatDoorMonty();
+        if (doors[revealedDoor]) {
+          doors[revealedDoor].style.opacity = '0.6';
+          doors[revealedDoor].textContent = '🐐 Ziege';
+        }
+        setMessage("Ich öffne eine Tür mit einer Ziege 🐐! Klicke nun auf deine Tür, um zu bleiben, oder auf die andere geschlossene Tür, um zu wechseln.");
+        montyStep = 2;
+      } else if (montyStep === 2) {
+        finishGameMonty(n);
+      }
+    }
+
+    function revealGoatDoorMonty() {
+      do {
+        revealedDoor = Math.floor(Math.random() * 3);
+      } while (revealedDoor === chosenDoor || revealedDoor === prizeDoor);
+    }
+
+    function finishGameMonty(finalChoice) {
+      if (!riddleActive) return;
+      const doors = document.querySelectorAll('.door');
+
+      for (let i = 0; i < 3; i++) {
+        if (i === prizeDoor) {
+          doors[i].textContent = '🚗 Auto';
+          doors[i].style.opacity = '1';
+        } else {
+          doors[i].textContent = '🐐 Ziege';
+          doors[i].style.opacity = '1';
+        }
+      }
+
+      if (finalChoice === prizeDoor) {
+        setMessage("🎉 Glückwunsch! Du hast das Auto gewonnen! 🚗");
+        solveRiddle();
+      } else {
+        setMessage("😢 Leider eine Ziege! 🐐 Du verlierst ein Leben.");
+        loseLife();
+        if (lives > 0) {
+          prizeDoor = Math.floor(Math.random() * 3);
+          chosenDoor = null;
+          revealedDoor = null;
+          montyStep = 1;
+          const doors2 = document.querySelectorAll('.door');
+          doors2.forEach((d, i) => {
+            d.textContent = 'Tür ' + (i + 1);
+            d.style.opacity = '1';
+          });
+          setMessage("Versuch es nochmal – wähle eine Tür.");
+        }
+      }
+    }
+
+    // RÄTSEL 2: BUCHSTABENRÄTSEL
+    function setupRiddle2() {
+      const container = document.getElementById("riddle-container");
+
+      const intro = document.createElement("p");
+      intro.textContent = "Ich bin am Anfang des Endes, am Ende jeder Zeit und am Ende jedes Ortes. Was bin ich?";
+
+      const inputRow = document.createElement("div");
+      inputRow.className = "input-row";
+
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.id = "r2-input";
+      inp.placeholder = "Antwort hier eingeben";
+
+      const btn = document.createElement("button");
+      btn.textContent = "Antwort prüfen";
+      btn.addEventListener("click", checkRiddle2);
+
+      inputRow.appendChild(inp);
+      container.appendChild(intro);
+      container.appendChild(inputRow);
+      container.appendChild(btn);
+
+      setMessage("Tipp: Es geht um einen Buchstaben.");
+    }
+
+    function checkRiddle2() {
+      if (!riddleActive) return;
+      if (currentRiddle !== 2) return;
+
+      const inp = document.getElementById("r2-input");
+      const val = (inp.value || "").trim().toLowerCase();
+
+      if (val === "e") {
+        setMessage("Richtig! Gesucht war der Buchstabe E.");
+        solveRiddle();
+      } else {
+        setMessage("Das ist nicht korrekt. Denk an Anfang und Ende der Wörter.");
+        loseLife();
+      }
+    }
+
+    // RÄTSEL 3: ZAHLENMUSTER
+    function setupRiddle3() {
+      const container = document.getElementById("riddle-container");
+
+      const intro = document.createElement("p");
+      intro.innerHTML =
+        "6 + 4 = 210<br>" +
+        "9 + 2 = 711<br>" +
+        "8 + 5 = 313<br>" +
+        "5 + 2 = 37<br>" +
+        "7 + 6 = ???";
+
+      const explain = document.createElement("p");
+      explain.textContent = "Finde das Muster und gib das Ergebnis für 7 + 6 ein.";
+
+      const inputRow = document.createElement("div");
+      inputRow.className = "input-row";
+
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.id = "r3-input";
+      inp.placeholder = "Lösung für 7+6";
+
+      const btn = document.createElement("button");
+      btn.textContent = "Antwort prüfen";
+      btn.addEventListener("click", checkRiddle3);
+
+      inputRow.appendChild(inp);
+      container.appendChild(intro);
+      container.appendChild(explain);
+      container.appendChild(inputRow);
+      container.appendChild(btn);
+
+      setMessage("Hinweis: Erst addieren, dann subtrahieren, Zahl vorne anhängen.");
+    }
+
+    function checkRiddle3() {
+      if (!riddleActive) return;
+      if (currentRiddle !== 3) return;
+
+      const inp = document.getElementById("r3-input");
+      const val = (inp.value || "").trim();
+
+      if (val === "113") {
+        setMessage("Richtig! 7 + 6 = 13 und 7 - 6 = 1 → 113.");
+        solveRiddle();
+      } else {
+        setMessage("Das ist nicht die richtige Zahl.");
+        loseLife();
+      }
+    }
+
+    // RÄTSEL 4: BERGFRAGE
+    function setupRiddle4() {
+      const container = document.getElementById("riddle-container");
+
+      const intro = document.createElement("p");
+      intro.innerHTML =
+        "Welcher Berg war vor Entdeckung des Mount Everest der höchste Berg?<br><br>" +
+        "Welche Antwort ist richtig?";
+
+      const answersDiv = document.createElement("div");
+      answersDiv.className = "answers-mc";
+
+      const options = [
+        "K2",
+        "Mount Everest",
+        "Matterhorn",
+        "Zugspitze"
+      ];
+
+      options.forEach(function (opt) {
+        const btn = document.createElement("button");
+        btn.textContent = opt;
+        btn.addEventListener("click", function () {
+          checkRiddle4(opt);
+        });
+        answersDiv.appendChild(btn);
+      });
+
+      container.appendChild(intro);
+      container.appendChild(answersDiv);
+
+      setMessage("");
+    }
+
+    function checkRiddle4(selected) {
+      if (!riddleActive) return;
+      if (currentRiddle !== 4) return;
+
+      if (selected === "Mount Everest") {
+        setMessage("Richtig. Der Mount Everest war schon davor der höchste Berg – nur noch nicht entdeckt.");
+        solveRiddle();
+      } else {
+        setMessage("Falsch. Überlege: Die Entdeckung ändert nicht die Höhe.");
+        loseLife();
+      }
+    }
+
+    // RÄTSEL 5: SUDOKU 4×4
+    function setupRiddle5() {
+      const container = document.getElementById("riddle-container");
+
+      const intro = document.createElement("p");
+      intro.textContent = "Fülle das Sudoku 4×4. In jeder Zeile und Spalte müssen die Zahlen 1–4 jeweils genau einmal vorkommen.";
+
+      const grid = document.createElement("div");
+      grid.className = "sudoku-grid";
+      grid.id = "sudoku-grid";
+
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const input = document.createElement("input");
+          input.type = "text";
+          input.maxLength = 1;
+          input.id = "sudoku-" + r + "-" + c;
+
+          if (sudokuPrefilled[r][c] !== 0) {
+            input.value = String(sudokuPrefilled[r][c]);
+            input.readOnly = true;
+            input.classList.add("readonly");
+          }
+
+          grid.appendChild(input);
+        }
+      }
+
+      const btn = document.createElement("button");
+      btn.textContent = "Lösung prüfen";
+      btn.addEventListener("click", checkRiddle5);
+
+      container.appendChild(intro);
+      container.appendChild(grid);
+      container.appendChild(btn);
+
+      setMessage("");
+    }
+
+    function checkRiddle5() {
+      if (!riddleActive) return;
+      if (currentRiddle !== 5) return;
+
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const inp = document.getElementById("sudoku-" + r + "-" + c);
+          const raw = (inp.value || "").trim();
+          const val = parseInt(raw, 10);
+          if (Number.isNaN(val) || val !== sudokuSolution[r][c]) {
+            setMessage("Mindestens ein Feld ist falsch oder leer.");
+            loseLife();
+            return;
+          }
+        }
+      }
+      setMessage("Perfekt gelöst! Du hast das Sudoku und damit alle Rätsel geschafft 🎉");
+      solveRiddle();
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+      loadCurrentRiddle();
+    });
+  </script>
+</body>
+</html>
